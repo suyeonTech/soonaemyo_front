@@ -73,6 +73,9 @@ export const api = {
   getMemberStamps: (params: Record<string, string>) =>
     request("/api/member/stamps?" + new URLSearchParams(params)),
 
+  getMemberVacationStamps: (params: { name: string; studentNum: string }) =>
+    request("/api/member/vacation-stamps?" + new URLSearchParams(params)),
+
   deleteStamp: (stampId: number, stampKind: "FOOD" | "EXTRA") =>
     request(`/api/stamps/${stampId}/revoke`, {
       method: "POST",
