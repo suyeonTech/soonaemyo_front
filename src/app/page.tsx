@@ -11,14 +11,29 @@ interface StampRecord {
   exStampNum: number;
 }
 
+interface VacationStampRecord {
+  year: number;
+  season: "SUMMER" | "WINTER";
+  maxStamp: number;
+  stampNum: number;
+}
+
 const TOTAL_STAMPS = 10;
 
-function StampCard({ record }: { record: StampRecord }) {
-  const filled = Math.min(
-    record.feedStampNum + record.exStampNum,
-    TOTAL_STAMPS
-  );
-  const isComplete = filled >= TOTAL_STAMPS;
+const SEASON_LABEL = { SUMMER: "하계", WINTER: "동계" } as const;
+
+interface StampCardProps {
+  title: string;
+  // 스탬프판의 칸 수. 학기는 고정값, 방학은 회차마다 다르다
+  total: number;
+  feedStampNum: number;
+  // 방학 스탬프는 종류를 나누지 않으므로 넘기지 않는다
+  exStampNum?: number;
+}
+
+function StampCard({ title, total, feedStampNum, exStampNum }: StampCardProps) {
+  const filled = Math.min(feedStampNum + (exStampNum ?? 0), total);
+  const isComplete = filled >= total;
 
   return (
     <div
@@ -31,7 +46,7 @@ function StampCard({ record }: { record: StampRecord }) {
       {/* 카드 헤더 */}
       <div className="bg-blue-950 px-5 py-3.5 flex items-center justify-between">
         <span className="text-white font-semibold text-sm tracking-wide">
-          {record.year}년 {record.semester}학기
+          {title}
         </span>
         <div className="flex items-center gap-2">
           {isComplete && (
@@ -40,7 +55,7 @@ function StampCard({ record }: { record: StampRecord }) {
             </span>
           )}
           <span className="text-blue-300 text-xs font-medium tabular-nums">
-            {filled} / {TOTAL_STAMPS}
+            {filled} / {total}
           </span>
         </div>
       </div>
@@ -48,7 +63,7 @@ function StampCard({ record }: { record: StampRecord }) {
       {/* 스탬프 그리드 */}
       <div className="p-5">
         <div className="grid grid-cols-5 gap-3">
-          {Array.from({ length: TOTAL_STAMPS }).map((_, i) => (
+          {Array.from({ length: total }).map((_, i) => (
             <div
               key={i}
               className={`aspect-square rounded-full flex items-center justify-center transition-all ${
@@ -66,22 +81,26 @@ function StampCard({ record }: { record: StampRecord }) {
             <span className="inline-block w-2 h-2 rounded-full bg-blue-950" />
             급식소{" "}
             <span className="font-semibold text-gray-900">
-              {record.feedStampNum}
+              {feedStampNum}
             </span>
           </div>
-          <div className="h-3 w-px bg-gray-200" />
-          <div className="flex items-center gap-1.5 text-xs text-gray-500">
-            <span className="inline-block w-2 h-2 rounded-full bg-blue-800" />
-            기타{" "}
-            <span className="font-semibold text-gray-900">
-              {record.exStampNum}
-            </span>
-          </div>
+          {exStampNum !== undefined && (
+            <>
+              <div className="h-3 w-px bg-gray-200" />
+              <div className="flex items-center gap-1.5 text-xs text-gray-500">
+                <span className="inline-block w-2 h-2 rounded-full bg-blue-800" />
+                기타{" "}
+                <span className="font-semibold text-gray-900">
+                  {exStampNum}
+                </span>
+              </div>
+            </>
+          )}
           <div className="ml-auto">
             <div className="w-20 h-1.5 bg-gray-100 rounded-full overflow-hidden">
               <div
                 className="h-full bg-blue-950 rounded-full transition-all"
-                style={{ width: `${(filled / TOTAL_STAMPS) * 100}%` }}
+                style={{ width: `${(filled / total) * 100}%` }}
               />
             </div>
           </div>
@@ -97,6 +116,10 @@ export default function Home() {
   const [year, setYear] = useState("");
   const [semester, setSemester] = useState("");
   const [records, setRecords] = useState<StampRecord[] | null>(null);
+  const [vacationRecords, setVacationRecords] = useState<VacationStampRecord[]>(
+    []
+  );
+  const [vacationFailed, setVacationFailed] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -115,7 +138,16 @@ export default function Home() {
       };
       if (year) params.year = year;
       if (semester) params.semester = semester;
-      const res = await api.getMemberStamps(params);
+      // 방학 스탬프판 조회가 실패해도 학기 스탬프판은 보여준다
+      const [res, vacationRes] = await Promise.all([
+        api.getMemberStamps(params),
+        api
+          .getMemberVacationStamps({
+            name: name.trim(),
+            studentNum: studentNum.trim(),
+          })
+          .catch(() => null),
+      ]);
       if (res.status === 400) {
         setError("이름과 학번을 모두 입력해주세요.");
         setRecords(null);
@@ -127,7 +159,20 @@ export default function Home() {
         return;
       }
       const data: StampRecord[] = await res.json();
+
+      let vacationData: VacationStampRecord[] = [];
+      const vacationOk = vacationRes !== null && vacationRes.ok;
+      if (vacationOk) {
+        vacationData = await vacationRes.json();
+        // 방학에는 학기가 없으므로 연도 조건만 적용한다
+        if (year) {
+          vacationData = vacationData.filter((v) => String(v.year) === year);
+        }
+      }
+
       setRecords(data);
+      setVacationRecords(vacationData);
+      setVacationFailed(!vacationOk);
     } catch {
       setError("조회 중 오류가 발생했습니다.");
     } finally {
@@ -248,7 +293,12 @@ export default function Home() {
         {/* 조회 결과 */}
         {records !== null && (
           <div className="space-y-4">
-            {records.length === 0 ? (
+            {vacationFailed && (
+              <p className="text-xs text-gray-400 text-center">
+                방학 스탬프는 불러오지 못했습니다.
+              </p>
+            )}
+            {records.length + vacationRecords.length === 0 ? (
               <div className="text-center py-14">
                 <p className="text-gray-400 text-sm font-medium">
                   조회 결과가 없습니다.
@@ -260,10 +310,24 @@ export default function Home() {
             ) : (
               <>
                 <p className="text-xs text-gray-400 text-center">
-                  {records.length}개의 스탬프 기록
+                  {records.length + vacationRecords.length}개의 스탬프 기록
                 </p>
                 {records.map((r, i) => (
-                  <StampCard key={i} record={r} />
+                  <StampCard
+                    key={`semester-${i}`}
+                    title={`${r.year}년 ${r.semester}학기`}
+                    total={TOTAL_STAMPS}
+                    feedStampNum={r.feedStampNum}
+                    exStampNum={r.exStampNum}
+                  />
+                ))}
+                {vacationRecords.map((v, i) => (
+                  <StampCard
+                    key={`vacation-${i}`}
+                    title={`${v.year}년 ${SEASON_LABEL[v.season]}방학`}
+                    total={v.maxStamp}
+                    feedStampNum={v.stampNum}
+                  />
                 ))}
               </>
             )}
