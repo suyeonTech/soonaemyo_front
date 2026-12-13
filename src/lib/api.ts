@@ -102,4 +102,31 @@ export const api = {
 
   createStamps: (year: number, semester: number) =>
     request(`/api/stamps?year=${year}&semester=${semester}`, { method: "POST" }),
+
+  // ── 방학 봉사 ──────────────────────────────────────────────────────────────
+
+  getVacations: () => request("/api/vacations"),
+
+  createVacation: (body: {
+    year: number;
+    season: "SUMMER" | "WINTER";
+    maxStamp: number;
+  }) => request("/api/vacations", { method: "POST", body: JSON.stringify(body) }),
+
+  getVacationStamps: (vacationId: number) =>
+    request(`/api/vacations/${vacationId}/stamps`),
+
+  addVacationParticipants: (vacationId: number, memberIds: number[]) =>
+    request(`/api/vacations/${vacationId}/stamps`, {
+      method: "POST",
+      body: JSON.stringify({ memberIds }),
+    }),
+
+  giveVacationStamp: (vacationStampId: number) =>
+    request(`/api/vacation-stamps/${vacationStampId}/give`, { method: "POST" }),
+
+  revokeVacationStamp: (vacationStampId: number) =>
+    request(`/api/vacation-stamps/${vacationStampId}/revoke`, {
+      method: "POST",
+    }),
 };
