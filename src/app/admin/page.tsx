@@ -491,6 +491,12 @@ export default function AdminPage() {
                         스탬프판 일괄생성
                     </button>
               <Link
+                href="/admin/vacations"
+                className="text-xs text-gray-700 border border-gray-300 px-3 py-1.5 rounded-lg hover:bg-gray-50 transition"
+              >
+                방학 봉사
+              </Link>
+              <Link
                 href="/admin/members/new"
                 className="text-xs bg-gray-900 text-white px-3 py-1.5 rounded-lg hover:bg-gray-700 transition"
               >
